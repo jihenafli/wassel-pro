@@ -1,0 +1,26 @@
+{
+  "name": "@wassel/database",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Schéma PostgreSQL (SQL-first), migrations versionnées, données de référence et seed de démonstration",
+  "scripts": {
+    "migrate": "tsx src/migrate.ts",
+    "db:reset": "tsx src/migrate.ts --reset && tsx src/seed.ts",
+    "seed": "tsx src/seed.ts",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@wassel/shared": "*",
+    "argon2": "^0.41.1",
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.0",
+    "@types/pg": "^8.11.6",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.3"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts"
+}

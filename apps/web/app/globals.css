@@ -1,0 +1,44 @@
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/instrument-sans';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Palette par défaut du cahier des charges : Navy, Turquoise, Gris clair, Orange */
+  --brand-primary: #101d35;
+  --brand-secondary: #16b8a6;
+  --brand-primary-rgb: 16 29 53;
+  --brand-secondary-rgb: 22 184 166;
+  --ink-rgb: 16 29 53;
+  --paper-rgb: 243 246 250;
+  --line-rgb: 223 229 238;
+  --mute-rgb: 98 112 135;
+  --amber-rgb: 245 158 11;
+  color-scheme: light;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper font-sans text-base text-ink antialiased; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid rgb(var(--brand-secondary-rgb)); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: rgb(var(--brand-secondary-rgb) / 0.25); }
+  input, select, textarea, button { font: inherit; }
+}
+
+@layer components {
+  .sheet { @apply rounded-2xl border border-line bg-white shadow-sheet; }
+  .field-input {
+    @apply h-11 w-full rounded-xl border border-line bg-white px-3.5 text-base text-ink placeholder:text-mute/70 transition
+           focus:border-brand-accent focus:outline-none focus:ring-4 focus:ring-brand-accent/15 disabled:bg-paper disabled:text-mute;
+  }
+  .field-input[aria-invalid='true'] { @apply border-rose-400 focus:ring-rose-200; }
+  textarea.field-input { @apply h-auto min-h-[88px] py-2.5; }
+  .th { @apply whitespace-nowrap px-4 py-3 text-left text-xs font-semibold text-mute; }
+  .td { @apply px-4 py-3.5 align-middle text-sm; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

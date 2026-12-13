@@ -1,0 +1,21 @@
+# PostgreSQL de développement. L'API et le frontend se lancent avec npm (voir README).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wassel_postgres
+    environment:
+      POSTGRES_DB: wassel_pro
+      POSTGRES_USER: wassel
+      POSTGRES_PASSWORD: wassel_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wassel -d wassel_pro"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

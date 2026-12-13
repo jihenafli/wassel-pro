@@ -1,0 +1,14 @@
+{
+  "name": "WASSEL PRO — Livreur",
+  "short_name": "Wassel Livreur",
+  "description": "Application mobile des livreurs : tournée, encaissement COD et preuves de livraison.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101d35",
+  "theme_color": "#101d35",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

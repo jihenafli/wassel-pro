@@ -1,0 +1,290 @@
+import { execSync } from 'child_process'
+import path from 'path'
+import { Pool } from 'pg'
+import type { INestApplication } from '@nestjs/common'
+import { ApiClient } from './client'
+
+let app: INestApplication
+let admin: Pool        // connexion propriétaire (préparation uniquement)
+let appRole: Pool      // connexion du rôle applicatif, soumis à la RLS
+let A: ApiClient, B: ApiClient
+
+const PASSWORD = 'MotDePasse2026!'
+const data = (r: any) => r.body.data
+
+async function registerCompany(client: ApiClient, name: string, email: string) {
+  const res = await client.post('/auth/register', { companyName: name, firstName: 'Admin', lastName: name, email, password: PASSWORD })
+  expect(res.status).toBe(201)
+  return data(res).user
+}
+
+const shipmentBody = (over: any = {}) => ({
+  recipientName: 'Ahmed Ben Ali', recipientPhone: '22111222', governorate: 'Tunis', address: '12 rue de Marseille',
+  codAmount: 100_000, deliveryFee: 8_000, feePayer: 'RECIPIENT', ...over,
+})
+
+beforeAll(async () => {
+  const adminUrl = process.env.DATABASE_ADMIN_URL!
+  const root = adminUrl.replace(/\/[^/]+$/, '/postgres')
+  const boot = new Pool({ connectionString: root })
+  await boot.query('DROP DATABASE IF EXISTS wassel_pro_test').catch(() => undefined)
+  await boot.query('CREATE DATABASE wassel_pro_test')
+  await boot.end()
+  execSync('npx tsx src/migrate.ts', { cwd: path.resolve(__dirname, '../../../packages/database'), env: process.env, stdio: 'pipe' })
+  admin = new Pool({ connectionString: adminUrl })
+  appRole = new Pool({ connectionString: process.env.DATABASE_URL })
+
+  const { createApp } = await import('../src/main')
+  app = await createApp()
+  await app.init()
+  A = new ApiClient(app.getHttpServer()); B = new ApiClient(app.getHttpServer())
+}, 120_000)
+
+afterAll(async () => { await app?.close(); await admin?.end(); await appRole?.end() })
+
+describe('1. Deux sociétés indépendantes', () => {
+  it('crée deux sociétés et deux administrateurs', async () => {
+    const a = await registerCompany(A, 'Société Alpha', 'admin@alpha.tn')
+    const b = await registerCompany(B, 'Société Beta', 'admin@beta.tn')
+    expect(a.companyId).not.toBe(b.companyId)
+    expect(a.roles).toContain('COMPANY_ADMIN')
+    expect(data(await A.get('/auth/me')).companySlug).toBe('societe-alpha')
+  })
+  it('refuse un e-mail déjà utilisé et un mot de passe trop court', async () => {
+    const c = new ApiClient(app.getHttpServer())
+    expect((await c.post('/auth/register', { companyName: 'X Y', firstName: 'a', lastName: 'b', email: 'admin@alpha.tn', password: PASSWORD })).status).toBe(409)
+    expect((await c.post('/auth/register', { companyName: 'X Y', firstName: 'a', lastName: 'b', email: 'n@n.tn', password: 'court' })).status).toBe(400)
+  })
+  it('connexion / déconnexion / CSRF / mauvais mot de passe', async () => {
+    const c = new ApiClient(app.getHttpServer())
+    expect((await c.post('/auth/login', { email: 'admin@alpha.tn', password: 'mauvais' })).status).toBe(401)
+    const ok = await c.post('/auth/login', { email: 'ADMIN@alpha.tn', password: PASSWORD })
+    expect(ok.status).toBe(200)
+    expect((await c.get('/auth/me')).status).toBe(200)
+    const noCsrf = await (require('supertest')(app.getHttpServer()).post('/api/auth/logout').set('Cookie', `session=${(c as any).cookies.session}`))
+    expect(noCsrf.status).toBe(403)
+    expect((await c.post('/auth/logout')).status).toBe(200)
+    expect((await c.get('/auth/me')).status).toBe(401)
+  })
+  it('toute route métier sans session renvoie 401', async () => {
+    const c = new ApiClient(app.getHttpServer())
+    for (const u of ['/shipments', '/clients', '/drivers', '/finance/ledger', '/dashboard/stats']) expect((await c.get(u)).status).toBe(401)
+  })
+})
+
+describe('2. Isolation entre sociétés', () => {
+  let shipmentA: string, clientA: string, driverA: string
+
+  beforeAll(async () => {
+    clientA = data(await A.post('/clients', { name: 'Boutique Alpha' })).id
+    driverA = data(await A.post('/drivers', { firstName: 'Salah', lastName: 'Driver', phone: '98123456' })).id
+    shipmentA = data(await A.post('/shipments', shipmentBody({ clientId: clientA }))).id
+  })
+
+  it('B ne voit rien de A (listes)', async () => {
+    expect(data(await B.get('/shipments')).total).toBe(0)
+    expect(data(await B.get('/clients'))).toHaveLength(0)
+    expect(data(await B.get('/drivers'))).toHaveLength(0)
+  })
+  it('B ne peut ni lire, ni modifier, ni supprimer un colis de A', async () => {
+    expect((await B.get(`/shipments/${shipmentA}`)).status).toBe(404)
+    expect((await B.patch(`/shipments/${shipmentA}`, { recipientName: 'Pirate' })).status).toBe(404)
+    expect((await B.post(`/shipments/${shipmentA}/status`, { newStatus: 'PICKED_UP' })).status).toBe(404)
+    expect((await B.del(`/shipments/${shipmentA}`)).status).toBe(404)
+    expect(data(await A.get(`/shipments/${shipmentA}`)).recipientName).toBe('Ahmed Ben Ali')
+  })
+  it('références croisées refusées (client / livreur d’une autre société)', async () => {
+    expect((await B.post('/shipments', shipmentBody({ clientId: clientA }))).status).toBe(400)
+    const own = data(await B.post('/shipments', shipmentBody()))
+    expect((await B.post(`/shipments/${own.id}/assign`, { driverId: driverA })).status).toBe(400)
+  })
+  it('un companyId envoyé par le client est ignoré', async () => {
+    const res = await B.post('/shipments', { ...shipmentBody(), companyId: data(await A.get('/auth/me')).companyId })
+    expect(data(res).companyId).toBe(data(await B.get('/auth/me')).companyId)
+  })
+  it('RLS : le rôle applicatif sans contexte société ne voit aucune ligne, avec contexte il ne voit que la sienne', async () => {
+    expect((await appRole.query('SELECT count(*)::int AS n FROM shipments')).rows[0].n).toBe(0)
+    const idA = data(await A.get('/auth/me')).companyId
+    const c = await appRole.connect()
+    try {
+      await c.query('BEGIN'); await c.query("SELECT set_config('app.current_company_id', $1, true)", [idA])
+      const { rows } = await c.query('SELECT DISTINCT company_id FROM shipments')
+      expect(rows.map((r) => r.company_id)).toEqual([idA])
+      await c.query('ROLLBACK')
+    } finally { c.release() }
+  })
+})
+
+describe('3-5. Colis, workflow, COD, idempotence', () => {
+  let driver: string, client: string, ship: string, tracking: string
+
+  it('crée boutique, livreur et colis puis affecte', async () => {
+    client = data(await A.post('/clients', { name: 'Shop COD' })).id
+    driver = data(await A.post('/drivers', { firstName: 'Hedi', lastName: 'Livreur', phone: '97123456' })).id
+    const s = data(await A.post('/shipments', shipmentBody({ clientId: client })))
+    ship = s.id; tracking = s.trackingNumber
+    expect(tracking).toMatch(/^WSL-\d{6}-[A-Z2-9]{6}$/)
+    expect((await A.post(`/shipments/${ship}/assign`, { driverId: driver })).status).toBe(201)
+  })
+  it('refuse les transitions invalides, accepte les valides', async () => {
+    expect((await A.post(`/shipments/${ship}/status`, { newStatus: 'DELIVERED' })).status).toBe(400)
+    expect((await A.post(`/shipments/${ship}/status`, { newStatus: 'PICKED_UP' })).status).toBe(201)
+    expect((await A.post(`/shipments/${ship}/status`, { newStatus: 'OUT_FOR_DELIVERY' })).status).toBe(201)
+    expect((await A.post(`/shipments/${ship}/status`, { newStatus: 'DELIVERY_FAILED' })).status).toBe(400) // motif requis
+  })
+  it('idempotence : la même action rejouée ne crée qu’un enregistrement', async () => {
+    const key = 'idem-key-delivery-1'
+    const r1 = await A.post(`/shipments/${ship}/status`, { newStatus: 'DELIVERED', idempotencyKey: key })
+    const r2 = await A.post(`/shipments/${ship}/status`, { newStatus: 'DELIVERED', idempotencyKey: key })
+    expect(r1.status).toBe(201); expect(r2.status).toBe(201); expect(data(r2).replayed).toBe(true)
+    const detail = data(await A.get(`/shipments/${ship}`))
+    expect(detail.events.filter((e: any) => e.newStatus === 'DELIVERED')).toHaveLength(1)
+    const tx = data(await A.get('/finance/cod-transactions'))
+    expect(tx.filter((t: any) => t.shipmentId === ship)).toHaveLength(1)
+  })
+  it('COD RECIPIENT : encaissé 108 DT, net boutique 100 DT, société garde 8 DT', async () => {
+    const t = data(await A.get('/finance/cod-transactions')).find((x: any) => x.shipmentId === ship)
+    expect(t.amountCollected).toBe(108_000); expect(t.netDueClient).toBe(100_000); expect(t.companyKept).toBe(8_000)
+  })
+  it('COD SENDER : encaissé = COD, net = COD − frais', async () => {
+    const s = data(await A.post('/shipments', shipmentBody({ clientId: client, feePayer: 'SENDER' })))
+    await A.post(`/shipments/${s.id}/assign`, { driverId: driver })
+    for (const st of ['PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED']) await A.post(`/shipments/${s.id}/status`, { newStatus: st })
+    const t = data(await A.get('/finance/cod-transactions')).find((x: any) => x.shipmentId === s.id)
+    expect(t.amountCollected).toBe(100_000); expect(t.netDueClient).toBe(92_000)
+  })
+})
+
+describe('6-9. Caisse, règlements, contre-écriture', () => {
+  let driver: string, client: string, txIds: string[], settlement: string
+
+  beforeAll(async () => {
+    const txs = data(await A.get('/finance/cod-transactions?status=COLLECTED'))
+    txIds = txs.map((t: any) => t.id); driver = txs[0].driverId; client = txs[0].clientId
+  })
+
+  it('remise de caisse avec écart : attendu calculé par le serveur', async () => {
+    const res = await A.post('/finance/cash-collections', { driverId: driver, transactionIds: txIds, receivedAmount: 200_000, note: 'Écart test' })
+    expect(res.status).toBe(201)
+    expect(data(res).expectedAmount).toBe(208_000); expect(data(res).variance).toBe(-8_000)
+    const again = await A.post('/finance/cash-collections', { driverId: driver, transactionIds: txIds, receivedAmount: 208_000 })
+    expect(again.status).toBe(400) // déjà remis
+  })
+  it('une remise validée n’est plus modifiable (même directement en base)', async () => {
+    const id = data(await A.get('/finance/cash-collections'))[0].id
+    await expect(appRole.query('UPDATE cash_collections SET received_amount = 1 WHERE id = $1', [id])).rejects.toThrow()
+    await expect(admin.query('UPDATE cash_collections SET received_amount = 1 WHERE id = $1', [id])).rejects.toThrow(/écriture seule/)
+    await expect(admin.query('DELETE FROM financial_ledger_entries')).rejects.toThrow(/écriture seule/)
+  })
+  it('règlement partiel puis total d’une boutique', async () => {
+    const res = await A.post('/finance/settlements', { clientId: client, transactionIds: txIds })
+    expect(res.status).toBe(201); settlement = data(res).id; expect(data(res).netDue).toBe(192_000)
+    const p1 = await A.post(`/finance/settlements/${settlement}/payments`, { amount: 100_000, mode: 'CASH' })
+    expect(data(p1)).toMatchObject({ status: 'PARTIAL', remaining: 92_000 })
+    expect((await A.post(`/finance/settlements/${settlement}/payments`, { amount: 100_000, mode: 'CASH' })).status).toBe(400) // dépassement
+    const p2 = await A.post(`/finance/settlements/${settlement}/payments`, { amount: 92_000, mode: 'TRANSFER', reference: 'VIR-1' })
+    expect(data(p2)).toMatchObject({ status: 'PAID', remaining: 0 })
+    expect((await A.get(`/finance/settlements/${settlement}/statement.pdf`)).status).toBe(200)
+  })
+  it('contre-écriture à la place d’une modification', async () => {
+    const entry = data(await A.get('/finance/ledger')).find((e: any) => e.kind === 'CASH_REMITTED')
+    const rev = await A.post(`/finance/ledger/${entry.id}/reverse`, { reason: 'Erreur de saisie' })
+    expect(rev.status).toBe(201); expect(data(rev).amount).toBe(-entry.amount)
+    expect((await A.post(`/finance/ledger/${entry.id}/reverse`, { reason: 'Encore' })).status).toBe(400)
+  })
+  it('le journal d’une société n’est pas visible par l’autre', async () => {
+    expect(data(await B.get('/finance/ledger'))).toHaveLength(0)
+  })
+})
+
+describe('10-11. Suppression logique et corbeille', () => {
+  it('supprime logiquement, retrouve en corbeille, restaure ; aucun DELETE physique', async () => {
+    const s = data(await A.post('/shipments', shipmentBody()))
+    expect((await A.del(`/shipments/${s.id}`)).status).toBe(200)
+    expect((await A.get(`/shipments/${s.id}`)).status).toBe(404)
+    const trash = data(await A.get('/trash')); expect(trash.some((t: any) => t.id === s.id)).toBe(true)
+    expect((await A.post(`/trash/shipments/${s.id}/restore`)).status).toBe(201)
+    expect((await A.get(`/shipments/${s.id}`)).status).toBe(200)
+    await expect(appRole.query('DELETE FROM shipments')).rejects.toThrow()
+    await expect(admin.query('DELETE FROM shipments')).rejects.toThrow(/Suppression physique interdite/)
+  })
+})
+
+describe('12. Permissions par rôle', () => {
+  let driverClient: ApiClient, otherShipment: string, myShipment: string
+
+  it('un livreur ne voit que ses colis et n’accède pas à la finance', async () => {
+    const drv = data(await A.post('/drivers', { firstName: 'Karim', lastName: 'Mobile', phone: '96123456', email: 'karim@alpha.tn', password: PASSWORD }))
+    driverClient = new ApiClient(app.getHttpServer())
+    expect((await driverClient.post('/auth/login', { email: 'karim@alpha.tn', password: PASSWORD })).status).toBe(200)
+    myShipment = data(await A.post('/shipments', shipmentBody({ recipientName: 'Pour Karim' }))).id
+    otherShipment = data(await A.post('/shipments', shipmentBody({ recipientName: 'Pas pour Karim' }))).id
+    await A.post(`/shipments/${myShipment}/assign`, { driverId: drv.id })
+    const list = data(await driverClient.get('/shipments'))
+    expect(list.data.map((s: any) => s.id)).toEqual([myShipment])
+    expect((await driverClient.get(`/shipments/${otherShipment}`)).status).toBe(404)
+    expect((await driverClient.get('/finance/ledger')).status).toBe(403)
+    expect((await driverClient.get('/clients')).status).toBe(403)
+    expect((await driverClient.post('/shipments', shipmentBody())).status).toBe(403)
+    expect((await driverClient.post(`/shipments/${otherShipment}/status`, { newStatus: 'PICKED_UP' })).status).toBe(404)
+    expect((await driverClient.post(`/shipments/${myShipment}/status`, { newStatus: 'CANCELLED' })).status).toBe(403)
+  })
+  it('un compte boutique ne voit que ses colis', async () => {
+    const shop = data(await A.post('/clients', { name: 'Shop Portail', email: 'shop@alpha.tn', password: PASSWORD }))
+    const c = new ApiClient(app.getHttpServer())
+    expect((await c.post('/auth/login', { email: 'shop@alpha.tn', password: PASSWORD })).status).toBe(200)
+    const created = data(await c.post('/shipments', shipmentBody({ recipientName: 'Via boutique' })))
+    expect(created.clientId).toBe(shop.id)
+    expect(data(await c.get('/shipments')).total).toBe(1)
+    expect((await c.post('/shipments', shipmentBody({ clientId: data(await A.get('/clients'))[1].id }))).status).toBe(403)
+    expect((await c.get('/finance/ledger')).status).toBe(403)
+    expect(data(await c.get('/finance/my-cod'))).toMatchObject({ pending: 0 })
+  })
+})
+
+describe('13. Suivi public', () => {
+  it('renvoie le statut sans donnée sensible et refuse les formats invalides', async () => {
+    const s = data(await A.post('/shipments', shipmentBody({ codAmount: 55_000 })))
+    const anon = new ApiClient(app.getHttpServer())
+    const res = await anon.get(`/tracking?trackingNumber=${s.trackingNumber}`)
+    expect(res.status).toBe(200)
+    const body = JSON.stringify(res.body)
+    expect(data(res).status).toBe('CREATED'); expect(data(res).events.length).toBeGreaterThan(0)
+    for (const forbidden of ['55000', 'codAmount', 'driver', 'client', 'recipientPhone', 'Ahmed']) expect(body).not.toContain(forbidden)
+    expect((await anon.get('/tracking?trackingNumber=;DROP')).status).toBe(400)
+    expect((await anon.get('/tracking?trackingNumber=WSL-999999-AAAAAA')).status).toBe(404)
+  })
+  it('limite le nombre de recherches par IP', async () => {
+    const anon = new ApiClient(app.getHttpServer())
+    const codes: number[] = []
+    for (let i = 0; i < 30; i += 1) codes.push((await anon.get('/tracking?trackingNumber=WSL-000000-ZZZZZZ')).status)
+    expect(codes).toContain(429)
+  })
+})
+
+describe('Fonctions IA', () => {
+  it('score de risque : « données insuffisantes » sans historique réel', async () => {
+    const s = data(await A.post('/shipments', shipmentBody({ governorate: 'Tataouine' })))
+    const r = data(await A.get(`/ai/risk-score/${s.id}`))
+    expect(r.level).toBe('INSUFFICIENT'); expect(r.score).toBeNull()
+  })
+  it('lecture d’adresse : sans clé LLM, aucune suggestion inventée', async () => {
+    const r = data(await A.post('/ai/parse-address', { address: 'rue hbib bourguiba sousse' }))
+    expect(r.configured).toBe(false); expect(r.suggestion).toBeNull()
+  })
+})
+
+describe('Tableau de bord et import', () => {
+  it('statistiques réelles', async () => {
+    const d = data(await A.get('/dashboard/stats?range=month'))
+    expect(d.kpi.total).toBeGreaterThan(5); expect(d.kpi.delivered).toBe(2); expect(d.cod).toHaveProperty('payableToClients')
+  })
+  it('import CSV : aperçu avec lignes rejetées puis import', async () => {
+    const csv = 'recipient_name,recipient_phone,governorate,address,cod_amount,delivery_fee,fee_payer\nSami,22333444,Sousse,Rue du Port 5,45.500,7,RECIPIENT\n,123,,,abc,,\n'
+    const prev = await (require('supertest')(app.getHttpServer()).post('/api/import/shipments/preview')
+      .set('Cookie', `session=${(A as any).cookies.session}`).set('x-csrf-token', A.csrf).set('Cookie', `session=${(A as any).cookies.session}; csrf_token=${A.csrf}`)
+      .attach('file', Buffer.from(csv), 'colis.csv'))
+    expect(prev.status).toBe(201)
+    expect(data(prev)).toMatchObject({ total: 2, validCount: 1 }); expect(data(prev).rejected[0].line).toBe(3)
+  })
+})

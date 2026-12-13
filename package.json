@@ -1,0 +1,28 @@
+{
+  "name": "wassel-pro",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/database",
+    "packages/shared"
+  ],
+  "scripts": {
+    "setup": "npm install && npm run build -w @wassel/shared && npm run build -w @wassel/database",
+    "db:migrate": "npm run migrate -w @wassel/database",
+    "db:seed": "npm run seed -w @wassel/database",
+    "db:reset": "npm run db:reset -w @wassel/database",
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.6",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "npm@10.8.2"
+}

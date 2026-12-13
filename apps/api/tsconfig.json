@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "module": "commonjs", "target": "ES2022", "lib": ["ES2022"], "moduleResolution": "node",
+    "declaration": false, "removeComments": true, "emitDecoratorMetadata": true, "experimentalDecorators": true,
+    "sourceMap": true, "outDir": "./dist", "rootDir": "./src",
+    "strict": true, "strictPropertyInitialization": false, "skipLibCheck": true, "noImplicitReturns": false,
+    "esModuleInterop": true, "resolveJsonModule": true, "incremental": false
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "test"]
+}
