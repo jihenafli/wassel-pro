@@ -288,3 +288,81 @@ describe('Tableau de bord et import', () => {
     expect(data(prev)).toMatchObject({ total: 2, validCount: 1 }); expect(data(prev).rejected[0].line).toBe(3)
   })
 })
+
+describe('Planning des livreurs, GPS et visibilité boutique', () => {
+  const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  let drv: ApiClient, shop: ApiClient, driverId: string, s1: string, s2: string, other: string, itemId: string
+
+  beforeAll(async () => {
+    const d = data(await A.post('/drivers', { firstName: 'Planner', lastName: 'Driver', phone: '95123456', email: 'plan@alpha.tn', password: PASSWORD }))
+    driverId = d.id
+    drv = new ApiClient(app.getHttpServer()); await drv.post('/auth/login', { email: 'plan@alpha.tn', password: PASSWORD })
+    const client = data(await A.post('/clients', { name: 'Shop Plan', email: 'shopplan@alpha.tn', password: PASSWORD }))
+    shop = new ApiClient(app.getHttpServer()); await shop.post('/auth/login', { email: 'shopplan@alpha.tn', password: PASSWORD })
+    s1 = data(await A.post('/shipments', shipmentBody({ clientId: client.id, recipientName: 'Plan 1' }))).id
+    s2 = data(await A.post('/shipments', shipmentBody({ clientId: client.id, recipientName: 'Plan 2' }))).id
+    other = data(await A.post('/shipments', shipmentBody({ recipientName: 'Pas à lui' }))).id
+    await A.post('/shipments/bulk-assign', { shipmentIds: [s1, s2], driverId })
+  })
+
+  it('le livreur voit ses colis disponibles et les planifie via le « + »', async () => {
+    const avail = data(await drv.get('/planning/available'))
+    expect(avail.map((x: any) => x.id).sort()).toEqual([s1, s2].sort())
+    const res = await drv.post('/planning', { shipmentIds: [s1, s2], date: tomorrow })
+    expect(res.status).toBe(201); expect(data(res).added).toBe(2)
+    expect(data(await drv.get('/planning/available'))).toHaveLength(0)
+    itemId = data(await drv.get(`/planning/day?date=${tomorrow}`))[0].id
+    expect(data(await drv.get(`/planning/calendar?month=${tomorrow.slice(0, 7)}`)).some((c: any) => c.day === tomorrow)).toBe(true)
+  })
+  it('refuse : colis d’un autre livreur, jour passé, doublon', async () => {
+    expect((await drv.post('/planning', { shipmentIds: [other], date: tomorrow })).status).toBe(400)
+    expect((await drv.post('/planning', { shipmentIds: [s1], date: '2020-01-01' })).status).toBe(400)
+    expect((await drv.post('/planning', { shipmentIds: [s1], date: tomorrow })).status).toBe(400)
+  })
+  it('la société voit le planning de tous les livreurs, la société B ne voit rien', async () => {
+    const day = data(await A.get(`/planning/day?date=${tomorrow}`))
+    expect(day).toHaveLength(2); expect(day[0].driverName).toContain('Planner'); expect(day[0].addedByName).toContain('Planner')
+    expect(data(await B.get(`/planning/day?date=${tomorrow}`))).toHaveLength(0)
+  })
+  it('retirer une ligne garde la trace (qui, quand) ; l’historique la montre', async () => {
+    expect((await drv.del(`/planning/${itemId}`)).status).toBe(200)
+    expect(data(await A.get(`/planning/day?date=${tomorrow}`))).toHaveLength(1)
+    const hist = data(await A.get(`/planning/day?date=${tomorrow}&history=1`))
+    const removed = hist.find((h: any) => h.id === itemId)
+    expect(removed.removedAt).toBeTruthy(); expect(removed.removedByName).toContain('Planner')
+    await expect(admin.query('DELETE FROM driver_plan_items')).rejects.toThrow()
+    expect((await B.del(`/planning/${itemId}`)).status).toBe(404)
+  })
+
+  it('GPS : le livreur envoie sa position (limitée à 1/10 s), la société la voit, le livreur ne voit pas la flotte', async () => {
+    expect(data(await drv.post('/fleet/locations', { lat: 36.8065, lng: 10.1815, accuracy: 12 })).recorded).toBe(true)
+    expect(data(await drv.post('/fleet/locations', { lat: 36.81, lng: 10.19 })).recorded).toBe(false)
+    expect((await drv.post('/fleet/locations', { lat: 200, lng: 10 })).status).toBe(400)
+    const fleet = data(await A.get('/fleet/drivers')).find((f: any) => f.id === driverId)
+    expect(fleet.lat).toBeCloseTo(36.8065, 3); expect(fleet.lastSeen).toBeTruthy()
+    expect((await drv.get('/fleet/drivers')).status).toBe(403)
+    expect(data(await B.get('/fleet/drivers'))).toHaveLength(0)
+    await expect(appRole.query('UPDATE driver_locations SET lat = 0')).rejects.toThrow()
+  })
+
+  it('traçabilité : position enregistrée au changement de statut ; la boutique voit le motif mais ni GPS ni livreur', async () => {
+    await drv.post(`/shipments/${s2}/status`, { newStatus: 'PICKED_UP', location: { lat: 36.8, lng: 10.18 } })
+    await drv.post(`/shipments/${s2}/status`, { newStatus: 'OUT_FOR_DELIVERY', location: { lat: 36.81, lng: 10.19 } })
+    const failed = await drv.post(`/shipments/${s2}/status`, { newStatus: 'DELIVERY_FAILED', reason: 'CLIENT_ABSENT', comment: 'Porte fermée, voisin informé', location: { lat: 36.82, lng: 10.2 } })
+    expect(failed.status).toBe(201)
+
+    const staff = data(await A.get(`/shipments/${s2}`))
+    expect(staff.driverName).toContain('Planner'); expect(staff.events.find((e: any) => e.newStatus === 'DELIVERY_FAILED').lat).toBeCloseTo(36.82, 2)
+    const trail = data(await A.get(`/fleet/drivers/${driverId}/trail?date=${new Date().toISOString().slice(0, 10)}`))
+    expect(trail.stops.length).toBeGreaterThanOrEqual(3)
+
+    const seen = data(await shop.get(`/shipments/${s2}`))
+    expect(seen.status).toBe('DELIVERY_FAILED')
+    const ev = seen.events.find((e: any) => e.newStatus === 'DELIVERY_FAILED')
+    expect(ev.reason).toBe('CLIENT_ABSENT'); expect(ev.comment).toBe('Porte fermée, voisin informé')
+    expect(seen.driverName).toBeNull(); expect(seen.driverPhone).toBeNull(); expect(ev.lat).toBeNull(); expect(ev.userName).toBeNull()
+    const list = data(await shop.get('/shipments?status=DELIVERY_FAILED')).data
+    expect(list[0]).toMatchObject({ lastFailureReason: 'CLIENT_ABSENT', driverName: null })
+    expect(list[0].lastFailureNote).toContain('voisin')
+  })
+})

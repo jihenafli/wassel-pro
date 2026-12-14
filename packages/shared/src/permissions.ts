@@ -17,6 +17,10 @@ export const PERMISSIONS = [
   'company.manage',
   'audit.read',
   'dashboard.read',
+  'planning.read',
+  'planning.manage',
+  'tracking.read',
+  'tracking.report',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -36,10 +40,10 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
   COMPANY_ADMIN: PERMISSIONS,
   DISPATCHER: [
     'shipments.read', 'shipments.create', 'shipments.update', 'shipments.assign',
-    'clients.read', 'drivers.read', 'dashboard.read',
+    'clients.read', 'drivers.read', 'dashboard.read', 'planning.read', 'planning.manage', 'tracking.read',
   ],
   FINANCE: ['shipments.read', 'clients.read', 'drivers.read', 'finance.read', 'finance.manage', 'dashboard.read'],
-  DRIVER: ['shipments.read', 'shipments.update'],
+  DRIVER: ['shipments.read', 'shipments.update', 'planning.manage', 'tracking.report'],
   CLIENT: ['shipments.read', 'shipments.create', 'finance.read'],
 }
 

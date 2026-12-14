@@ -56,7 +56,16 @@ export type CreateShipmentInput = z.infer<typeof CreateShipmentSchema>
 
 export const UpdateShipmentSchema = CreateShipmentSchema.partial()
 
+export const LocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(100000).optional(),
+  speed: z.number().min(0).max(200).optional(),
+})
+export type LocationInput = z.infer<typeof LocationSchema>
+
 export const ChangeStatusSchema = z.object({
+  location: LocationSchema.pick({ lat: true, lng: true }).optional(),
   newStatus: ShipmentStatusSchema,
   reason: optionalText(60),
   comment: optionalText(300),
@@ -129,4 +138,10 @@ export const UpdateBrandingSchema = z.object({
   city: optionalText(80),
   primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Couleur au format #RRGGBB').optional(),
   secondaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Couleur au format #RRGGBB').optional(),
+})
+
+export const PlanAddSchema = z.object({
+  shipmentIds: z.array(z.string().uuid()).min(1).max(100),
+  date: z.string().date(),
+  driverId: z.string().uuid().optional(), // réservé au personnel de gestion ; un livreur planifie toujours pour lui-même
 })

@@ -114,6 +114,15 @@ async function seedCompany(db: Client, hash: string, c: { name: string; slug: st
       await create(shop, 'Anis Chaouch', 'Tunis', 33_000, 7_000, 'RECIPIENT', ['CANCELLED'], null)
       await create(shop2, 'Dorra Ferchichi', 'Mahdia', 58_000, 8_000, 'RECIPIENT', ['PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'], driver2)
     }
+    if (c.rich) {
+      // Planning de démonstration (aujourd'hui) et quelques positions GPS fictives autour de Tunis.
+      const tomorrow = (await db.query(`SELECT ((now() AT TIME ZONE 'Africa/Tunis')::date + 1)::text AS d`)).rows[0].d
+      const ship = (await db.query(`SELECT id FROM shipments WHERE assigned_driver_id = $1 AND status IN ('PICKED_UP','OUT_FOR_DELIVERY') ORDER BY created_at LIMIT 3`, [driver1])).rows
+      let pos = 0
+      for (const sh of ship) { pos += 1; await db.query(`INSERT INTO driver_plan_items (company_id, driver_id, shipment_id, plan_date, position, added_by) VALUES ($1,$2,$3,$4::date,$5,$6)`, [companyId, driver1, sh.id, tomorrow, pos, driverUser]) }
+      const route: [number, number][] = [[36.8065, 10.1815], [36.8110, 10.1900], [36.8190, 10.2010], [36.8265, 10.2105]]
+      for (const [i, [lat, lng]] of route.entries()) await db.query(`INSERT INTO driver_locations (company_id, driver_id, lat, lng, accuracy, recorded_at) VALUES ($1,$2,$3,$4,15, now() - ($5 || ' minutes')::interval)`, [companyId, driver1, lat, lng, String((route.length - i) * 4)])
+    }
     await db.query('COMMIT')
     console.log(`✓ ${c.slug} créée`)
   } catch (error) {

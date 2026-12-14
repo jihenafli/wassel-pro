@@ -47,10 +47,13 @@ export class ShipmentsService {
     return this.db.tenant(ctx.companyId, async (tx) => {
       const { rows: [{ total }] } = await tx.query(`SELECT count(*) AS total FROM shipments s WHERE ${filter}`, params)
       const { rows } = await tx.query(
-        `SELECT s.*, c.name AS client_name, d.first_name || ' ' || d.last_name AS driver_name
+        `SELECT s.*, c.name AS client_name, d.first_name || ' ' || d.last_name AS driver_name,
+                (SELECT e.reason FROM shipment_events e WHERE e.shipment_id = s.id AND e.new_status = 'DELIVERY_FAILED' ORDER BY e.created_at DESC LIMIT 1) AS last_failure_reason,
+                (SELECT e.comment FROM shipment_events e WHERE e.shipment_id = s.id AND e.new_status = 'DELIVERY_FAILED' ORDER BY e.created_at DESC LIMIT 1) AS last_failure_note
            FROM shipments s LEFT JOIN clients c ON c.id = s.client_id LEFT JOIN drivers d ON d.id = s.assigned_driver_id
           WHERE ${filter} ORDER BY s.created_at DESC LIMIT ${pageSize} OFFSET ${offset}`, params)
-      return { data: toCamelRows(rows), total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) }
+      const data = toCamelRows(rows).map((r: any) => (isClientRole(ctx) ? { ...r, driverName: null, assignedDriverId: null } : r))
+      return { data, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) }
     })
   }
 
@@ -64,12 +67,18 @@ export class ShipmentsService {
           WHERE ${where.join(' AND ')}`, params)
       if (!rows[0]) throw new NotFoundException('Colis introuvable')
       const events = await tx.query(
-        `SELECT e.id, e.old_status, e.new_status, e.reason, e.comment, e.created_at,
+        `SELECT e.id, e.old_status, e.new_status, e.reason, e.comment, e.created_at, e.lat, e.lng,
                 u.first_name || ' ' || COALESCE(u.last_name, '') AS user_name, d.first_name || ' ' || d.last_name AS driver_name
            FROM shipment_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN drivers d ON d.id = e.driver_id
           WHERE e.shipment_id = $1 ORDER BY e.created_at`, [id])
       const cod = calculateCOD({ codAmount: rows[0].cod_amount, deliveryFee: rows[0].delivery_fee, feePayer: rows[0].fee_payer })
-      return { ...toCamel(rows[0]), events: toCamelRows(events.rows), cod }
+      const detail: any = { ...toCamel(rows[0]), events: toCamelRows(events.rows), cod }
+      if (isClientRole(ctx)) {
+        // La boutique voit le statut, le motif et la description d'échec, mais ni l'identité du livreur ni sa position GPS.
+        detail.driverName = null; detail.driverPhone = null; detail.assignedDriverId = null
+        detail.events = detail.events.map((e: any) => ({ ...e, userName: null, driverName: null, lat: null, lng: null }))
+      }
+      return detail
     })
   }
 
@@ -168,9 +177,9 @@ export class ShipmentsService {
       const driverId = ctx.driverId ?? s.assigned_driver_id
       await tx.query('UPDATE shipments SET status = $1 WHERE id = $2', [input.newStatus, id])
       await tx.query(
-        `INSERT INTO shipment_events (company_id, shipment_id, old_status, new_status, user_id, driver_id, reason, comment)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [ctx.companyId, id, s.status, input.newStatus, ctx.userId, driverId, input.reason ?? null, input.comment ?? null])
+        `INSERT INTO shipment_events (company_id, shipment_id, old_status, new_status, user_id, driver_id, reason, comment, lat, lng)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [ctx.companyId, id, s.status, input.newStatus, ctx.userId, driverId, input.reason ?? null, input.comment ?? null, input.location?.lat ?? null, input.location?.lng ?? null])
 
       if (input.newStatus === 'DELIVERED' || input.newStatus === 'DELIVERY_FAILED') {
         await tx.query(

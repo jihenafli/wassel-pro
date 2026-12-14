@@ -50,9 +50,19 @@ export class SessionGuard implements CanActivate {
            FROM sessions s
            JOIN users u ON u.id = s.user_id
            JOIN companies c ON c.id = u.company_id
-          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.id = $2
-            AND u.deleted = false AND u.is_active = true AND c.is_active = true AND c.deleted = false`,
-        [hashToken(token), payload.sub],
+                     WHERE s.token_hash = $1
+            AND s.expires_at > now()
+            AND u.id = $2
+            AND s.company_id = $3
+            AND u.company_id = $3
+            AND u.deleted = false
+            AND u.is_active = true
+            AND c.is_active = true
+            AND c.deleted = false`,
+        [hashToken(token), payload.sub, payload.cid],
+          // WHERE s.token_hash = $1 AND s.expires_at > now() AND u.id = $2
+          //   AND u.deleted = false AND u.is_active = true AND c.is_active = true AND c.deleted = false`,
+        // [hashToken(token), payload.sub],
       )
       return rows[0]
     })

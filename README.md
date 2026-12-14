@@ -46,7 +46,7 @@ Vous pouvez aussi créer votre propre société sur `/register`.
 
 ```bash
 npm test -w @wassel/shared                     # règles COD, workflow, conversions
-createdb wassel_pro_test 2>/dev/null; npm test -w @wassel/api   # 28 tests e2e sur PostgreSQL réel
+createdb wassel_pro_test 2>/dev/null; npm test -w @wassel/api   # 34 tests e2e sur PostgreSQL réel
 ```
 Les tests e2e créent/recréent la base `wassel_pro_test` (hôte : `TEST_DB_HOST`, `localhost` par défaut) : l'utilisateur PostgreSQL `wassel` doit pouvoir créer une base.
 Ils couvrent : deux sociétés, accès croisés refusés (lecture, modification, suppression, références), RLS, workflow valide/invalide, COD selon `feePayer`, idempotence, remise de caisse avec écart, immuabilité, règlements partiels/totaux, contre-écriture, corbeille, permissions par rôle, suivi public (aucune donnée sensible + limitation de débit).

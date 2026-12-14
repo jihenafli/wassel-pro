@@ -1,5 +1,5 @@
 import type { Client } from 'pg'
-import { PERMISSIONS } from '@wassel/shared'
+import { PERMISSIONS, ROLE_KEYS, ROLE_PERMISSIONS } from '@wassel/shared'
 
 const GOVERNORATES: Record<string, string[]> = {
   Tunis: ['Tunis Médina', 'Bab Bhar', 'Bab Souika', 'El Menzah', 'El Omrane', 'Le Bardo', 'Carthage', 'La Marsa', 'Sidi Bou Said', 'La Goulette', 'Le Kram', 'Sidi Hassine'],
@@ -32,6 +32,16 @@ const GOVERNORATES: Record<string, string[]> = {
 export async function applyReferenceData(client: Client) {
   for (const key of PERMISSIONS) {
     await client.query('INSERT INTO permissions (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [key])
+  }
+  // Les sociétés déjà créées reçoivent les nouvelles permissions de leurs rôles (ajout seulement, jamais de retrait).
+  for (const role of ROLE_KEYS) {
+    await client.query(
+      `INSERT INTO role_permissions (company_id, role_id, permission_id)
+       SELECT r.company_id, r.id, p.id FROM roles r JOIN permissions p ON p.key = ANY($2::text[])
+        WHERE r.key = $1
+       ON CONFLICT (role_id, permission_id) DO NOTHING`,
+      [role, ROLE_PERMISSIONS[role]],
+    )
   }
   let code = 0
   for (const [name, delegations] of Object.entries(GOVERNORATES)) {

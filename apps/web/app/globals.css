@@ -42,3 +42,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Marqueurs de la carte des livreurs */
+.fleet-pin { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9999px; background: rgb(var(--brand-primary-rgb)); color: #fff; font: 700 12px/1 var(--font-sans, system-ui); border: 3px solid #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .35); }
+.fleet-pin-sel { background: rgb(var(--brand-secondary-rgb)); transform: scale(1.18); }
+.fleet-stop { display: grid; place-items: center; width: 26px; height: 26px; margin: 4px; border-radius: 8px; background: #fff; color: rgb(var(--brand-primary-rgb)); font: 700 12px/1 system-ui; border: 2px solid rgb(var(--brand-secondary-rgb)); box-shadow: 0 1px 4px rgb(0 0 0 / .3); }

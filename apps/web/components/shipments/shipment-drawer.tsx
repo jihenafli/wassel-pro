@@ -56,11 +56,11 @@ export function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: ()
             <dt className="font-semibold">À encaisser</dt><dd className="text-right text-base font-extrabold">{money(s.cod.amountCollected)}</dd>
             <dt className="text-mute">Net boutique</dt><dd className="text-right font-semibold">{money(s.cod.netDueClient)}</dd></dl></section>
 
-        <section className="text-sm"><h3 className="text-sm font-bold">Affectation</h3>
+        {can('shipments.assign') && <section className="text-sm"><h3 className="text-sm font-bold">Affectation</h3>
           <p className="mt-2 text-mute">Boutique : <b className="text-ink">{s.clientName ?? '—'}</b> · Livreur : <b className="text-ink">{s.driverName ?? 'non affecté'}</b></p>
           {can('shipments.assign') && !['DELIVERED', 'CANCELLED', 'RETURNED'].includes(s.status) && <div className="mt-3 flex gap-2">
             <Select value={driver} onChange={(e) => setDriver(e.target.value)} aria-label="Livreur"><option value="">Choisir un livreur…</option>{drivers.data?.map((d) => <option key={d.id} value={d.id}>{d.firstName} {d.lastName}</option>)}</Select>
-            <Button variant="secondary" disabled={!driver} loading={assign.isPending} onClick={() => assign.mutate()}>{s.driverName ? 'Réaffecter' : 'Affecter'}</Button></div>}</section>
+            <Button variant="secondary" disabled={!driver} loading={assign.isPending} onClick={() => assign.mutate()}>{s.driverName ? 'Réaffecter' : 'Affecter'}</Button></div>}</section>}
 
         {can('shipments.update') && next.length > 0 && <section><h3 className="text-sm font-bold">Changer le statut</h3>
           <div className="mt-3 flex flex-wrap gap-2">{next.map((n) => <Button key={n} size="sm" variant={n === 'CANCELLED' || n === 'DELIVERY_FAILED' ? 'secondary' : 'primary'} disabled={status.isPending || (n === 'DELIVERY_FAILED' && !reason)} onClick={() => status.mutate({ newStatus: n, reason: n === 'DELIVERY_FAILED' ? reason : undefined })}>{SHIPMENT_STATUS_LABELS[n]}</Button>)}</div>
@@ -70,7 +70,7 @@ export function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: ()
           <ol className="mt-3">{[...s.events].reverse().map((e: any, i: number, a: any[]) => (
             <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">{i < a.length - 1 && <span className="absolute left-[6px] top-4 h-full w-px bg-line" />}
               <span className={cn('relative mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-white ring-1', i === 0 ? 'bg-brand-accent ring-brand-accent' : 'bg-line ring-line')} />
-              <div className="text-sm"><p className="font-semibold">{statusLabel(e.newStatus)}{e.reason && <span className="font-normal text-mute"> — {FAILURE_REASONS.find((r) => r.key === e.reason)?.label ?? e.reason}</span>}</p><p className="text-xs text-mute">{dateTime(e.createdAt)}{e.userName?.trim() && ` · ${e.userName}`}</p>{e.comment && <p className="text-xs text-mute">{e.comment}</p>}</div></li>))}</ol></section>
+              <div className="text-sm"><p className="font-semibold">{statusLabel(e.newStatus)}{e.reason && <span className="font-normal text-mute"> — {FAILURE_REASONS.find((r) => r.key === e.reason)?.label ?? e.reason}</span>}</p><p className="text-xs text-mute">{dateTime(e.createdAt)}{e.userName?.trim() && ` · ${e.userName}`}</p>{e.comment && <p className="mt-0.5 rounded-md bg-paper px-2 py-1 text-xs text-ink">{e.comment}</p>}{e.lat != null && <a href={`https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lng}#map=17/${e.lat}/${e.lng}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand-accent">Voir le lieu sur la carte</a>}</div></li>))}</ol></section>
       </div>}
     </Dialog>
   )
