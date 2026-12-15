@@ -3,7 +3,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useParams, usePathname, useRouter } from 'next/navigation'
-import { Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, Smartphone, Store, Trash2, Truck, Users, WalletCards, X } from 'lucide-react'
+import {
+  Boxes, CalendarDays, ClipboardList, LayoutDashboard, LogOut,
+  MapPin, Menu, Settings, Smartphone, Store, Trash2, Truck,
+  Users, WalletCards, X,
+} from 'lucide-react'
 import type { Permission } from '@wassel/shared'
 import { ROLE_LABELS, homePathForRole } from '@wassel/shared'
 import { SessionProvider, useMe, useSession } from '@/lib/session'
@@ -17,11 +21,14 @@ const NAV: { href: string; label: string; icon: typeof Boxes; perm?: Permission;
   { href: 'shipments', label: 'Colis', icon: Boxes, perm: 'shipments.read' },
   { href: 'clients', label: 'Boutiques', icon: Store, perm: 'clients.read' },
   { href: 'drivers', label: 'Livreurs', icon: Truck, perm: 'drivers.read' },
+  { href: 'planning', label: 'Planning', icon: CalendarDays },
+  { href: 'fleet', label: 'Fleet GPS', icon: MapPin },
   { href: 'finance', label: 'Caisse & règlements', icon: WalletCards, perm: 'finance.read' },
   { href: 'users', label: 'Utilisateurs', icon: Users, perm: 'users.read' },
   { href: 'trash', label: 'Corbeille', icon: Trash2, perm: 'shipments.delete' },
   { href: 'audit', label: 'Journal d’audit', icon: ClipboardList, perm: 'audit.read' },
   { href: 'settings', label: 'Paramètres', icon: Settings },
+
 ]
 
 function Shell({ children }: { children: ReactNode }) {
