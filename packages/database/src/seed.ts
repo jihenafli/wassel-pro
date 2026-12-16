@@ -123,6 +123,22 @@ async function seedCompany(db: Client, hash: string, c: { name: string; slug: st
       const route: [number, number][] = [[36.8065, 10.1815], [36.8110, 10.1900], [36.8190, 10.2010], [36.8265, 10.2105]]
       for (const [i, [lat, lng]] of route.entries()) await db.query(`INSERT INTO driver_locations (company_id, driver_id, lat, lng, accuracy, recorded_at) VALUES ($1,$2,$3,$4,15, now() - ($5 || ' minutes')::interval)`, [companyId, driver1, lat, lng, String((route.length - i) * 4)])
     }
+    if (c.rich) {
+      // Karim est « en service » depuis 3 h (le suivi GPS de démonstration est cohérent avec ce service).
+      await db.query(`INSERT INTO driver_shifts (company_id, driver_id, started_at) VALUES ($1, $2, now() - interval '3 hours')`, [companyId, driver1])
+      // Deux demandes d'inscription en attente de validation (une boutique, un livreur).
+      const pend = async (email: string, first: string, last: string, role: RoleKey, clientId?: string) => {
+        const { rows } = await db.query(
+          `INSERT INTO users (company_id, email, password_hash, first_name, last_name, client_id, is_active, approval_status) VALUES ($1,$2,$3,$4,$5,$6,false,'PENDING') RETURNING id`,
+          [companyId, email, hash, first, last, clientId ?? null])
+        await db.query('INSERT INTO user_roles (company_id, user_id, role_id) VALUES ($1,$2,$3)', [companyId, rows[0].id, roleIds[role]])
+        return rows[0].id as string
+      }
+      const eline = (await db.query(`INSERT INTO clients (company_id, name, email, phone, city, is_active) VALUES ($1,'Eline Store (demande)',$2,'+216 22 555 666','Sousse',false) RETURNING id`, [companyId, `eline@${c.domain}`])).rows[0].id
+      await pend(`eline@${c.domain}`, 'Eline', 'Store', 'CLIENT', eline)
+      const nu = await pend(`achref@${c.domain}`, 'Achref', 'Afli', 'DRIVER')
+      await db.query(`INSERT INTO drivers (company_id, user_id, first_name, last_name, phone, email, is_active) VALUES ($1,$2,'Achref','Afli','+216 50 111 222',$3,false)`, [companyId, nu, `achref@${c.domain}`])
+    }
     await db.query('COMMIT')
     console.log(`✓ ${c.slug} créée`)
   } catch (error) {

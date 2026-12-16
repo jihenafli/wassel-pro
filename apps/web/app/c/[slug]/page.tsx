@@ -32,8 +32,8 @@ export default function CompanyPublicPage() {
     <div className="min-h-screen bg-paper">
       <header className="bg-brand text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <span className="flex items-center gap-3 font-display text-lg font-extrabold">{c.logoUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={c.logoUrl} alt="" className="h-9 w-9 rounded-lg bg-white object-contain" />}{c.name}</span>
-          <Link href="/login" className="rounded-xl bg-white/12 px-4 py-2.5 text-sm font-semibold hover:bg-white/20">Connexion</Link>
+          <span className="flex items-center gap-3 font-display text-lg font-extrabold">{c.logoUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={c.logoUrl} alt="" className="h-10 w-10 rounded-lg bg-white object-contain p-0.5" />}{c.name}</span>
+          <Link href={`/c/${slug}/login`} className="rounded-xl bg-white/12 px-4 py-2.5 text-sm font-semibold hover:bg-white/20">Connexion</Link>
         </div>
         <div className="mx-auto max-w-5xl px-6 pb-16 pt-10">
           <h1 className="max-w-xl text-4xl font-extrabold leading-tight sm:text-5xl">Où est votre colis ?</h1>
@@ -49,6 +49,9 @@ export default function CompanyPublicPage() {
           <div className="mt-5 flex flex-wrap gap-2">{zones.data?.map((z) => <span key={z.name} className="rounded-full border border-line bg-white px-3 py-1.5 text-sm font-medium">{z.name}</span>)}</div></section>
         <section><h2 className="text-2xl font-extrabold">Questions fréquentes</h2>
           <div className="mt-5 divide-y divide-line rounded-2xl border border-line bg-white">{FAQ.map(([q, a]) => <details key={q} className="group p-5"><summary className="cursor-pointer list-none font-semibold marker:hidden">{q}</summary><p className="mt-2 text-sm leading-6 text-mute">{a}</p></details>)}</div></section>
+        <section><h2 className="text-2xl font-extrabold">Rejoindre {c.name}</h2>
+          <p className="mt-2 text-sm text-mute">Livreur ou boutique partenaire ? Créez votre compte avec le code <b className="text-ink">{c.slug}</b>. La société le validera.</p>
+          <div className="mt-4 flex flex-wrap gap-3"><Link href={`/register?type=driver&company=${c.slug}`} className="rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white">Compte livreur</Link><Link href={`/register?type=shop&company=${c.slug}`} className="rounded-xl border border-line bg-white px-5 py-3 text-sm font-semibold">Compte boutique</Link></div></section>
         <section><h2 className="text-2xl font-extrabold">Contact</h2>
           <ul className="mt-5 space-y-3 text-sm">{c.phone && <li className="flex items-center gap-3"><Phone className="h-4 w-4 text-brand-accent" />{c.phone}</li>}{c.email && <li className="flex items-center gap-3"><Mail className="h-4 w-4 text-brand-accent" />{c.email}</li>}{(c.address || c.city) && <li className="flex items-center gap-3"><MapPin className="h-4 w-4 text-brand-accent" />{[c.address, c.city].filter(Boolean).join(', ')}</li>}{!c.phone && !c.email && !c.address && <li className="text-mute">Coordonnées à renseigner par la société dans Paramètres.</li>}</ul></section>
       </main>

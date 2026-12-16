@@ -21,7 +21,7 @@ export class DriversService {
   constructor(private readonly db: DbService, private readonly users: UsersService) {}
 
   async list(ctx: AuthContext) {
-    const rows = await this.db.query<any>(ctx.companyId, `SELECT d.*, ${STATS} FROM drivers d WHERE d.deleted = false ORDER BY d.created_at DESC`)
+    const rows = await this.db.query<any>(ctx.companyId, `SELECT d.*, ${STATS} FROM drivers d WHERE d.deleted = false AND d.is_active = true ORDER BY d.created_at DESC`)
     return rows.map((r) => ({ ...r, cashRemaining: r.cashCollected - r.cashRemitted }))
   }
 

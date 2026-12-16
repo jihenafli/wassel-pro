@@ -21,7 +21,7 @@ export class ClientsService {
 
   list(ctx: AuthContext, search?: string) {
     const params: any[] = []
-    let where = 'c.deleted = false'
+    let where = 'c.deleted = false AND c.is_active = true'
     if (search?.trim()) { params.push(`%${search.trim()}%`); where += ` AND (c.name ILIKE $1 OR c.trade_name ILIKE $1 OR c.phone ILIKE $1 OR c.email ILIKE $1)` }
     return this.db.query(ctx.companyId, `SELECT c.*, ${BALANCES} FROM clients c WHERE ${where} ORDER BY c.created_at DESC`, params)
   }

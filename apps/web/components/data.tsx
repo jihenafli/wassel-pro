@@ -1,13 +1,22 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 /** Tableau responsive : défilement horizontal interne, la page ne défile jamais de côté. */
 export function Table({ head, children, className }: { head: ReactNode[]; children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLTableElement>(null)
+  // Sur téléphone (voir globals.css), chaque ligne devient une carte : on recopie l'intitulé de colonne dans data-label.
+  useEffect(() => {
+    const table = ref.current; const body = table?.querySelector('tbody'); if (!table || !body) return
+    const labels = Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent?.trim() ?? '')
+    const apply = () => body.querySelectorAll('tr').forEach((tr) => Array.from(tr.children).forEach((td, i) => td.setAttribute('data-label', labels[i] ?? '')))
+    apply(); const mo = new MutationObserver(apply); mo.observe(body, { childList: true, subtree: true })
+    return () => mo.disconnect()
+  }, [head.length])
   return (
     <div className={cn('overflow-x-auto', className)}>
-      <table className="w-full min-w-[640px] border-collapse">
+      <table ref={ref} className="rtable w-full min-w-[640px] border-collapse">
         <thead className="border-b border-line bg-paper/70"><tr>{head.map((h, i) => <th key={i} scope="col" className="th">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-line">{children}</tbody>
       </table>

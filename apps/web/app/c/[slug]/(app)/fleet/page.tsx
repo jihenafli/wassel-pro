@@ -24,11 +24,11 @@ export default function FleetPage() {
   const q = useQuery<any[]>({ queryKey: ['fleet'], queryFn: () => get('/fleet/drivers'), refetchInterval: 30_000 })
   const trail = useQuery<any>({ queryKey: ['trail', selected, date], queryFn: () => get(`/fleet/drivers/${selected}/trail?date=${date}`), enabled: !!selected })
   const rows = q.data ?? []
-  const online = (d: any) => d.lastSeen && Date.now() - new Date(d.lastSeen).getTime() < 5 * 60_000
+  const online = (d: any) => d.shiftStarted && d.lastSeen && Date.now() - new Date(d.lastSeen).getTime() < 5 * 60_000
 
   return (
     <>
-      <PageHeader title="Suivi des livreurs" description="Position GPS partagée par les livreurs qui l’ont activée dans leur application. Mise à jour automatique toutes les 30 secondes." />
+      <PageHeader title="Suivi des livreurs" description="Le GPS d’un livreur n’est actif que pendant son service (bouton « En service » dans son application). Mise à jour automatique toutes les 30 secondes." />
       <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
         <div className="space-y-3">
           <div className="sheet p-4"><label className="text-xs font-semibold text-mute" htmlFor="trail-date">Parcours du jour</label><Input id="trail-date" type="date" value={date} max={todayTunis()} onChange={(e) => setDate(e.target.value)} className="mt-1.5" /></div>
@@ -36,8 +36,8 @@ export default function FleetPage() {
           {rows.map((d) => (
             <button key={d.id} onClick={() => setSelected(d.id === selected ? null : d.id)} aria-pressed={d.id === selected}
               className={cn('sheet block w-full p-4 text-left transition hover:border-brand-accent', d.id === selected && 'border-brand-accent ring-2 ring-brand-accent/25')}>
-              <div className="flex items-start justify-between gap-2"><p className="font-bold">{d.firstName} {d.lastName}</p>{online(d) ? <Pill tone="emerald">En ligne</Pill> : d.lastSeen ? <Pill>Hors ligne</Pill> : <Pill tone="amber">Sans GPS</Pill>}</div>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-mute"><Navigation className="h-3.5 w-3.5" />{d.lastSeen ? `Position ${ago(d.lastSeen)}` : 'Aucune position reçue'}</p>
+              <div className="flex items-start justify-between gap-2"><p className="font-bold">{d.firstName} {d.lastName}</p>{d.shiftStarted ? (online(d) ? <Pill tone="emerald">En service</Pill> : <Pill tone="amber">En service · GPS silencieux</Pill>) : <Pill>Hors service</Pill>}</div>
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-mute"><Navigation className="h-3.5 w-3.5" />{d.shiftStarted ? (d.lastSeen ? `Position ${ago(d.lastSeen)}` : 'En attente de position') : d.lastSeen ? `Dernière position ${ago(d.lastSeen)} (suivi arrêté)` : 'Aucune position reçue'}</p>
               <dl className="mt-3 grid grid-cols-4 gap-1 text-center text-xs"><div><dt className="text-mute">Planifiés</dt><dd className="text-base font-extrabold">{d.plannedToday}</dd></div><div><dt className="text-mute">À livrer</dt><dd className="text-base font-extrabold">{d.activeShipments}</dd></div><div><dt className="text-mute">Livrés</dt><dd className="text-base font-extrabold text-emerald-600">{d.deliveredToday}</dd></div><div><dt className="text-mute">Échecs</dt><dd className="text-base font-extrabold text-rose-600">{d.failedToday}</dd></div></dl>
               <a href={`tel:${d.phone}`} onClick={(e) => e.stopPropagation()} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-accent"><Phone className="h-3.5 w-3.5" />{d.phone}</a>
             </button>))}

@@ -16,6 +16,31 @@ export const RegisterSchema = z.object({
 })
 export type RegisterInput = z.infer<typeof RegisterSchema>
 
+const phone = z.string().trim().min(8, 'Téléphone invalide').max(30)
+const email = z.string().trim().toLowerCase().email('Adresse e-mail invalide').max(180)
+const password = z.string().min(PASSWORD_MIN_LENGTH, `Au moins ${PASSWORD_MIN_LENGTH} caractères`).max(128)
+const companyCode = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Code de société invalide').max(60)
+
+export const ACCOUNT_TYPES = ['ADMIN', 'DRIVER', 'SHOP'] as const
+export type AccountType = (typeof ACCOUNT_TYPES)[number]
+
+/** Administration : crée une nouvelle société et son compte administrateur. */
+export const RegisterCompanySchema = RegisterSchema.extend({ accountType: z.literal('ADMIN') })
+/** Livreur : rejoint une société existante grâce à son code ; la société valide ensuite le compte. */
+export const RegisterDriverSchema = z.object({
+  accountType: z.literal('DRIVER'), companyCode,
+  firstName: z.string().trim().min(1, 'Prénom requis').max(80), lastName: z.string().trim().min(1, 'Nom requis').max(80),
+  phone, email, password,
+})
+/** Boutique : rejoint une société existante grâce à son code ; la société valide ensuite le compte. */
+export const RegisterShopSchema = z.object({
+  accountType: z.literal('SHOP'), companyCode,
+  shopName: z.string().trim().min(2, 'Nom de la boutique requis').max(120),
+  contactName: optionalText(120), phone, email, password, city: optionalText(80),
+})
+export const RegisterRequestSchema = z.discriminatedUnion('accountType', [RegisterCompanySchema, RegisterDriverSchema, RegisterShopSchema])
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>
+
 export const LoginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Adresse e-mail invalide'),
   password: z.string().min(1, 'Mot de passe requis').max(128),
@@ -145,3 +170,6 @@ export const PlanAddSchema = z.object({
   date: z.string().date(),
   driverId: z.string().uuid().optional(), // réservé au personnel de gestion ; un livreur planifie toujours pour lui-même
 })
+
+export const UpdateSettingsSchema = z.object({ idleAlertHour: z.number().int().min(0).max(23) })
+export const AlertAckSchema = z.object({ key: z.string().min(3).max(200) })

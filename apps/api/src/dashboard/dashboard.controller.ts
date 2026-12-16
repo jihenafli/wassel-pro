@@ -2,23 +2,45 @@ import { Controller, Get, Query } from '@nestjs/common'
 import { ApiTags } from '@nestjs/swagger'
 import { calculateCOD } from '@wassel/shared'
 import { Auth, RequirePermissions } from '../common/auth/decorators'
-import type { AuthContext } from '../common/auth/auth.types'
-import { DbService } from '../common/database/db.service'
+import { ForbiddenException } from '@nestjs/common'
+import { AuthContext, isClientRole } from '../common/auth/auth.types'
+import { DbService, toCamelRows } from '../common/database/db.service'
+import { shiftDay, todayTunis } from '../common/util/helpers'
 
 function resolveRange(range?: string, from?: string, to?: string): { from: string; to: string } {
-  const today = new Date()
-  const iso = (d: Date) => d.toISOString().slice(0, 10)
-  const shift = (days: number) => { const d = new Date(today); d.setDate(d.getDate() - days); return iso(d) }
+  const today = todayTunis()
   if (range === 'custom' && from && to) return { from, to }
-  if (range === 'week') return { from: shift(6), to: iso(today) }
-  if (range === 'month') return { from: shift(29), to: iso(today) }
-  return { from: iso(today), to: iso(today) }
+  if (range === 'week') return { from: shiftDay(today, -6), to: today }
+  if (range === 'month') return { from: shiftDay(today, -29), to: today }
+  return { from: today, to: today }
 }
 
 @ApiTags('Tableau de bord')
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly db: DbService) {}
+
+  /** Tableau de bord d'une boutique : uniquement SES colis (en cours, livrés, échecs, retours) et ses derniers échecs avec le motif. */
+  @Get('shop') @RequirePermissions('shipments.read')
+  async shop(@Auth() ctx: AuthContext) {
+    if (!isClientRole(ctx)) throw new ForbiddenException('Réservé aux comptes boutique.')
+    return this.db.tenant(ctx.companyId, async (tx) => {
+      const { rows: [k] } = await tx.query(`
+        SELECT count(*) AS total,
+               count(*) FILTER (WHERE status IN ('CREATED','PICKED_UP','AT_WAREHOUSE','OUT_FOR_DELIVERY')) AS in_progress,
+               count(*) FILTER (WHERE status = 'DELIVERED') AS delivered,
+               count(*) FILTER (WHERE status = 'DELIVERY_FAILED') AS failed,
+               count(*) FILTER (WHERE status = 'RETURNED') AS returned,
+               count(*) FILTER (WHERE status = 'CANCELLED') AS cancelled
+          FROM shipments WHERE client_id = $1 AND deleted = false`, [ctx.clientId])
+      const { rows: issues } = await tx.query(`
+        SELECT s.id, s.tracking_number, s.recipient_name, s.status, s.updated_at,
+               (SELECT e.reason FROM shipment_events e WHERE e.shipment_id = s.id AND e.new_status = 'DELIVERY_FAILED' ORDER BY e.created_at DESC LIMIT 1) AS reason,
+               (SELECT e.comment FROM shipment_events e WHERE e.shipment_id = s.id AND e.new_status = 'DELIVERY_FAILED' ORDER BY e.created_at DESC LIMIT 1) AS note
+          FROM shipments s WHERE s.client_id = $1 AND s.deleted = false AND s.status IN ('DELIVERY_FAILED','RETURNED') ORDER BY s.updated_at DESC LIMIT 6`, [ctx.clientId])
+      return { kpi: { total: k.total, inProgress: k.in_progress, delivered: k.delivered, failed: k.failed, returned: k.returned, cancelled: k.cancelled }, issues: toCamelRows(issues) }
+    })
+  }
 
   @Get('stats') @RequirePermissions('dashboard.read')
   async stats(@Auth() ctx: AuthContext, @Query('range') range?: string, @Query('from') from?: string, @Query('to') to?: string) {

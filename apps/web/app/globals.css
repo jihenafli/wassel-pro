@@ -47,3 +47,19 @@
 .fleet-pin { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9999px; background: rgb(var(--brand-primary-rgb)); color: #fff; font: 700 12px/1 var(--font-sans, system-ui); border: 3px solid #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .35); }
 .fleet-pin-sel { background: rgb(var(--brand-secondary-rgb)); transform: scale(1.18); }
 .fleet-stop { display: grid; place-items: center; width: 26px; height: 26px; margin: 4px; border-radius: 8px; background: #fff; color: rgb(var(--brand-primary-rgb)); font: 700 12px/1 system-ui; border: 2px solid rgb(var(--brand-secondary-rgb)); box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
+
+/* Tableaux : cartes empilées sous 768 px (téléphone), tableau classique au-delà */
+@media (max-width: 767px) {
+  .rtable { min-width: 0 !important; }
+  .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .rtable, .rtable tbody, .rtable tr { display: block; width: 100%; }
+  .rtable tbody { padding: 0.5rem; }
+  .rtable tr { margin-bottom: 0.75rem; border: 1px solid rgb(var(--line-rgb)); border-radius: 1rem; background: #fff; padding: 0.35rem 0; }
+  .rtable tbody > tr:last-child { margin-bottom: 0; }
+  .rtable .td { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 1rem; text-align: right; }
+  .rtable .td::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: 0.75rem; font-weight: 600; color: rgb(var(--mute-rgb)); }
+  .rtable .td[data-label='']::before { content: none; }
+  .rtable .td[data-label=''] { justify-content: flex-end; }
+  .rtable .td:first-child:not([data-label='']) { font-weight: 700; }
+  .rtable .divide-y > :not([hidden]) ~ :not([hidden]) { border-top-width: 0; }
+}

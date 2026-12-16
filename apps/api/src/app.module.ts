@@ -24,6 +24,7 @@ import { AuditModule } from './audit/audit.module'
 import { ReferenceModule } from './reference/reference.module'
 import { PlanningModule } from './planning/planning.module'
 import { FleetModule } from './fleet/fleet.module'
+import { AlertsModule } from './alerts/alerts.module'
 
 @Global()
 @Module({
@@ -33,7 +34,7 @@ import { FleetModule } from './fleet/fleet.module'
 class SecurityModule {}
 
 @Module({
-  imports: [DatabaseModule, SecurityModule, AuthModule, CompaniesModule, UsersModule, ClientsModule, DriversModule, ShipmentsModule, FinanceModule, TrackingModule, DashboardModule, AiModule, LabelsModule, ImportModule, TrashModule, AuditModule, ReferenceModule, PlanningModule, FleetModule],
+  imports: [DatabaseModule, SecurityModule, AuthModule, CompaniesModule, UsersModule, ClientsModule, DriversModule, ShipmentsModule, FinanceModule, TrackingModule, DashboardModule, AiModule, LabelsModule, ImportModule, TrashModule, AuditModule, ReferenceModule, PlanningModule, FleetModule, AlertsModule],
   providers: [
     // Sécurité par défaut : toutes les routes exigent une session, sauf @Public().
     { provide: APP_GUARD, useClass: SessionGuard },

@@ -11,6 +11,15 @@ import { UsersService } from './users.service'
 export class UsersController {
   constructor(private readonly service: UsersService) {}
 
+  @Get('pending') @RequirePermissions('users.manage')
+  pending(@Auth() ctx: AuthContext) { return this.service.pending(ctx) }
+
+  @Post(':id/approve') @RequirePermissions('users.manage')
+  approve(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.service.decide(ctx, id, true) }
+
+  @Post(':id/reject') @RequirePermissions('users.manage')
+  reject(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.service.decide(ctx, id, false) }
+
   @Get() @RequirePermissions('users.read')
   list(@Auth() ctx: AuthContext) { return this.service.list(ctx) }
 

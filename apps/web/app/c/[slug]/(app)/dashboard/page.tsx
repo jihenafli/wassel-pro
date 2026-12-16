@@ -10,6 +10,10 @@ import { get } from '@/lib/api'
 import { money, shortDay } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { Field, Input } from '@/components/ui/field'
+import Link from 'next/link'
+import { ShopDashboard } from '@/components/shop-dashboard'
+import { AlertCard } from '@/components/alerts'
+import type { AlertItem } from '@wassel/shared'
 
 type Range = 'today' | 'week' | 'month' | 'custom'
 interface Stats {
@@ -20,7 +24,15 @@ interface Stats {
 }
 
 export default function DashboardPage() {
+  const { user, can } = useSession()
+  if (!can('dashboard.read')) return <ShopDashboard />
+  return <StaffDashboard />
+}
+
+function StaffDashboard() {
   const { user } = useSession()
+  const alerts = useQuery<{ alerts: AlertItem[] }>({ queryKey: ['alerts', false], queryFn: () => get('/alerts'), refetchInterval: 60_000 })
+  const top = (alerts.data?.alerts ?? []).slice(0, 3)
   const [range, setRange] = useState<Range>('week')
   const [from, setFrom] = useState(''); const [to, setTo] = useState('')
   const qs = range === 'custom' ? `range=custom&from=${from}&to=${to}` : `range=${range}`
@@ -31,6 +43,7 @@ export default function DashboardPage() {
     <>
       <PageHeader title={`Bonjour ${user.firstName ?? ''}`.trim()} description="L’état réel de vos colis et de l’argent encaissé à la livraison."
         actions={<Tabs value={range} onChange={setRange} items={[{ key: 'today', label: 'Aujourd’hui' }, { key: 'week', label: '7 jours' }, { key: 'month', label: '30 jours' }, { key: 'custom', label: 'Période' }]} />} />
+      {top.length > 0 && <section className="mb-5" aria-label="Alertes à traiter"><div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-bold">Alertes à traiter ({alerts.data!.alerts.length})</h2><Link href={`/c/${user.companySlug}/alerts`} className="text-sm font-semibold text-brand-accent">Tout voir</Link></div><div className="space-y-2">{top.map((a) => <AlertCard key={a.key} a={a} base={`/c/${user.companySlug}`} />)}</div></section>}
       {range === 'custom' && <div className="mb-5 flex max-w-md gap-3"><Field label="Du" className="flex-1">{(p) => <Input {...p} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field><Field label="Au" className="flex-1">{(p) => <Input {...p} type="date" value={to} onChange={(e) => setTo(e.target.value)} />}</Field></div>}
       {q.error && <ErrorNote message={(q.error as Error).message} onRetry={() => q.refetch()} />}
 

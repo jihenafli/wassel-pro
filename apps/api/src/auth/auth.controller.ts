@@ -2,15 +2,19 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { ApiTags } from '@nestjs/swagger'
 import type { Request, Response } from 'express'
 import { randomBytes } from 'crypto'
-import { ChangePasswordSchema, ForgotPasswordSchema, LoginSchema, RegisterSchema, ResetPasswordSchema } from '@wassel/shared'
+import { z } from 'zod'
+import { ChangePasswordSchema, ForgotPasswordSchema, LoginSchema, RegisterRequestSchema, ResetPasswordSchema } from '@wassel/shared'
 import { env, isProd } from '../config/env'
 import { Public } from '../common/auth/decorators'
 import { Auth } from '../common/auth/decorators'
 import { SESSION_COOKIE } from '../common/auth/session.guard'
 import type { AuthContext } from '../common/auth/auth.types'
 import { CSRF_COOKIE } from '../common/http/csrf.middleware'
-import { zod } from '../common/http/zod.pipe'
+import { zod, ZodPipe } from '../common/http/zod.pipe'
 import { AuthService } from './auth.service'
+
+// Sans accountType, l'inscription est celle d'une société (compatibilité avec la première version de l'API).
+const RegisterBody = z.preprocess((v) => ({ accountType: 'ADMIN', ...((v as object) ?? {}) }), RegisterRequestSchema)
 
 @ApiTags('Authentification')
 @Controller('auth')
@@ -25,10 +29,11 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  async register(@Body(zod(RegisterSchema)) body: ReturnType<typeof RegisterSchema.parse>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const { token, user } = await this.service.register(body, req.ip, req.headers['user-agent'])
-    this.setCookies(res, token)
-    return { user }
+  async register(@Body(new ZodPipe(RegisterBody)) body: z.infer<typeof RegisterRequestSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const result = await this.service.register(body, req.ip, req.headers['user-agent'])
+    if (result.pending) return { pending: true, companyName: result.companyName }
+    this.setCookies(res, result.token!)
+    return { user: result.user }
   }
 
   @Public()

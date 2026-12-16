@@ -4,9 +4,10 @@ import { PlanAddSchema } from '@wassel/shared'
 import { Auth, RequirePermissions } from '../common/auth/decorators'
 import type { AuthContext } from '../common/auth/auth.types'
 import { zod } from '../common/http/zod.pipe'
+import { todayTunis } from '../common/util/helpers'
 import { PlanningService } from './planning.service'
 
-const isDate = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : new Date().toISOString().slice(0, 10))
+const isDate = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : todayTunis())
 
 @ApiTags('Planning')
 @Controller('planning')

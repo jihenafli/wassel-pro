@@ -62,12 +62,12 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   )
 }
 
-export function Logo({ light, size = 36 }: { light?: boolean; size?: number }) {
+export function Logo({ light, size = 36, iconOnly }: { light?: boolean; size?: number; iconOnly?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden><rect width="40" height="40" rx="11" className={light ? 'fill-white/10' : 'fill-brand'} />
         <path d="M9 14l6 17 5-11 5 11 6-17" fill="none" stroke="rgb(var(--brand-secondary-rgb))" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      <span className={cn('font-display text-[17px] font-extrabold tracking-tight', light ? 'text-white' : 'text-ink')}>WASSEL<span className="text-brand-accent"> PRO</span></span>
+      <span className={cn('font-display text-[17px] font-extrabold tracking-tight', light ? 'text-white' : 'text-ink', iconOnly && 'sr-only')}>WASSEL<span className="text-brand-accent"> PRO</span></span>
     </span>
   )
 }

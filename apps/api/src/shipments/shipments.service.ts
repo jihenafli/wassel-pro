@@ -175,11 +175,17 @@ export class ShipmentsService {
       if (input.newStatus === 'DELIVERY_FAILED' && !input.reason) throw new BadRequestException("Le motif de l'échec est obligatoire.")
 
       const driverId = ctx.driverId ?? s.assigned_driver_id
+      // Hors service, aucune position n'est conservée (même si l'appareil l'envoie).
+      let location = input.location
+      if (location && driverActor) {
+        const { rows: duty } = await tx.query(`SELECT 1 FROM driver_shifts WHERE driver_id = $1 AND ended_at IS NULL AND started_at > now() - interval '16 hours'`, [ctx.driverId])
+        if (!duty[0]) location = undefined
+      }
       await tx.query('UPDATE shipments SET status = $1 WHERE id = $2', [input.newStatus, id])
       await tx.query(
         `INSERT INTO shipment_events (company_id, shipment_id, old_status, new_status, user_id, driver_id, reason, comment, lat, lng)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [ctx.companyId, id, s.status, input.newStatus, ctx.userId, driverId, input.reason ?? null, input.comment ?? null, input.location?.lat ?? null, input.location?.lng ?? null])
+        [ctx.companyId, id, s.status, input.newStatus, ctx.userId, driverId, input.reason ?? null, input.comment ?? null, location?.lat ?? null, location?.lng ?? null])
 
       if (input.newStatus === 'DELIVERED' || input.newStatus === 'DELIVERY_FAILED') {
         await tx.query(

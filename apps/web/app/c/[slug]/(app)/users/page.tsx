@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { Check, Plus, Truck, Store, X } from 'lucide-react'
 import { ROLE_LABELS, type RoleKey } from '@wassel/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -13,6 +13,7 @@ import { ErrorNote, PageHeader, Pill, TableSkeleton } from '@/components/ui/misc
 import { Table } from '@/components/data'
 import { get, patch, post } from '@/lib/api'
 import { dateTime, fullName } from '@/lib/format'
+import { cn } from '@/lib/cn'
 import { useSession } from '@/lib/session'
 
 export default function UsersPage() {
@@ -20,11 +21,28 @@ export default function UsersPage() {
   const q = useQuery<any[]>({ queryKey: ['users'], queryFn: () => get('/users') })
   const { register, handleSubmit, reset, formState: { errors } } = useForm<any>({ defaultValues: { role: 'DISPATCHER' } })
   const create = useMutation({ mutationFn: (b: any) => post('/users', b), onSuccess: () => { toast.success('Utilisateur créé'); qc.invalidateQueries({ queryKey: ['users'] }); reset(); setOpen(false) }, onError: (e) => setErr((e as Error).message) })
+  const pending = useQuery<any[]>({ queryKey: ['users-pending'], queryFn: () => get('/users/pending'), enabled: can('users.manage') })
+  const decide = useMutation({ mutationFn: (v: { id: string; approve: boolean }) => post(`/users/${v.id}/${v.approve ? 'approve' : 'reject'}`), onSuccess: (_d, v) => { toast.success(v.approve ? 'Compte approuvé' : 'Demande refusée'); qc.invalidateQueries({ queryKey: ['users-pending'] }); qc.invalidateQueries({ queryKey: ['drivers'] }); qc.invalidateQueries({ queryKey: ['clients'] }); qc.invalidateQueries({ queryKey: ['alerts-count'] }) }, onError: (e) => toast.error((e as Error).message) })
   const toggle = useMutation({ mutationFn: (v: { id: string; isActive: boolean }) => patch(`/users/${v.id}/active`, { isActive: v.isActive }), onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }), onError: (e) => toast.error((e as Error).message) })
 
   return (
     <>
       <PageHeader title="Utilisateurs" description="Les comptes de votre équipe de gestion." actions={can('users.manage') && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Nouvel utilisateur</Button>} />
+      {pending.data && pending.data.length > 0 && (
+        <section className="sheet mb-6 overflow-hidden border-amber-300" aria-label="Demandes d’inscription">
+          <h2 className="flex items-center gap-2 border-b border-line bg-amber-50 px-5 py-3.5 text-base font-bold text-amber-900">Demandes d’inscription à valider<span className="rounded-full bg-amber-500 px-2 text-xs text-white">{pending.data.length}</span></h2>
+          <ul className="divide-y divide-line">{pending.data.map((r) => {
+            const driver = r.role === 'DRIVER'
+            return (
+              <li key={r.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+                <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-xl', driver ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700')}>{driver ? <Truck className="h-5 w-5" /> : <Store className="h-5 w-5" />}</span>
+                <div className="min-w-0 flex-1"><p className="font-bold">{driver ? fullName(r.firstName, r.lastName) : r.shopName}<span className="ml-2 align-middle"><Pill tone={driver ? 'sky' : 'emerald'}>{driver ? 'Livreur' : 'Boutique'}</Pill></span></p>
+                  <p className="break-words text-sm text-mute">{r.email} · {r.phone ?? '—'}{r.shopCity ? ` · ${r.shopCity}` : ''} · demandé le {dateTime(r.createdAt)}</p></div>
+                <div className="flex gap-2"><Button size="sm" loading={decide.isPending && decide.variables?.id === r.id && decide.variables.approve} onClick={() => decide.mutate({ id: r.id, approve: true })}><Check className="h-4 w-4" />Approuver</Button>
+                  <Button size="sm" variant="secondary" onClick={() => confirm('Refuser cette demande ?') && decide.mutate({ id: r.id, approve: false })}><X className="h-4 w-4" />Refuser</Button></div>
+              </li>)
+          })}</ul>
+        </section>)}
       <div className="sheet overflow-hidden">
         {q.isLoading ? <TableSkeleton /> : q.error ? <div className="p-5"><ErrorNote message={(q.error as Error).message} /></div> :
           <Table head={['Utilisateur', 'Rôle', 'Dernière connexion', 'État', '']}>

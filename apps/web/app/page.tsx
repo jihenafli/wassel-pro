@@ -22,7 +22,7 @@ export default function Landing() {
         <nav className="flex items-center gap-2 text-sm font-semibold">
           <Link href="/tracking" className="hidden rounded-lg px-3 py-2 text-mute hover:text-ink sm:block">Suivre un colis</Link>
           <Link href="/login" className="rounded-xl px-4 py-2.5 hover:bg-ink/5">Connexion</Link>
-          <Link href="/register" className="rounded-xl bg-brand px-4 py-2.5 text-white hover:bg-brand/90">Créer ma société</Link>
+          <Link href="/register" className="rounded-xl bg-brand px-4 py-2.5 text-white hover:bg-brand/90">Créer un compte</Link>
         </nav>
       </header>
 
@@ -34,6 +34,7 @@ export default function Landing() {
             <p className="mt-6 max-w-lg text-lg leading-8 text-mute">Une société de livraison sait à tout moment où est chaque colis et où est chaque dinar encaissé à la livraison, de la porte du client jusqu’au règlement de la boutique.</p>
             <div className="mt-8"><TrackingBox /></div>
             <p className="mt-3 text-xs text-mute">Vous avez reçu un numéro de suivi ? Saisissez-le ici, sans compte.</p>
+            <p className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold"><Link href="/register?type=admin" className="text-brand-accent hover:underline">Je dirige une société de livraison →</Link><Link href="/register?type=driver" className="text-brand-accent hover:underline">Je suis livreur →</Link><Link href="/register?type=shop" className="text-brand-accent hover:underline">Je suis une boutique →</Link></p>
           </div>
           <div className="relative">
             <MoneyTrail />
@@ -72,7 +73,7 @@ export default function Landing() {
         <section className="bg-brand text-white">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-6 py-14 sm:flex-row sm:items-center">
             <div><h2 className="text-3xl font-extrabold">Données isolées, société par société</h2><p className="mt-2 max-w-xl text-white/70">Isolation appliquée par l’application et par la base de données (Row Level Security), mots de passe Argon2id, journal d’audit des actions sensibles.</p></div>
-            <Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-brand-accent px-6 py-3.5 font-semibold text-white hover:opacity-90">Créer mon espace <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-brand-accent px-6 py-3.5 font-semibold text-white hover:opacity-90">Créer mon compte <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </section>
       </main>

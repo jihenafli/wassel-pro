@@ -1,9 +1,9 @@
-import { BadRequestException, ConflictException, HttpException, Injectable, Logger, UnauthorizedException } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import * as argon2 from 'argon2'
 import { randomBytes, randomUUID } from 'crypto'
 import { bootstrapCompany } from '@wassel/database'
-import type { LoginInput, RegisterInput, SessionUser } from '@wassel/shared'
+import type { LoginInput, RegisterInput, RegisterRequest, SessionUser } from '@wassel/shared'
 import { DEFAULT_BRANDING } from '@wassel/shared'
 import { env } from '../config/env'
 import { DbService, Tx } from '../common/database/db.service'
@@ -11,6 +11,7 @@ import { hashToken } from '../common/auth/session.guard'
 import type { AuthContext } from '../common/auth/auth.types'
 import { audit } from '../common/util/audit'
 import { randomSuffix, slugify } from '../common/util/helpers'
+import { UsersService } from '../users/users.service'
 
 const MAX_FAILED_PER_EMAIL = 5
 const MAX_FAILED_PER_IP = 30
@@ -22,10 +23,36 @@ const getDummyHash = () => (dummyHash ??= argon2.hash('wassel-dummy-password', {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name)
-  constructor(private readonly db: DbService, private readonly jwt: JwtService) {}
+  constructor(private readonly db: DbService, private readonly jwt: JwtService, private readonly users: UsersService) {}
 
   // ------------------------------------------------------------------ inscription
-  async register(input: RegisterInput, ip?: string, userAgent?: string) {
+  /** Trois types de compte : ADMIN (crée une société), DRIVER / SHOP (rejoignent une société, validation requise). */
+  async register(input: RegisterRequest, ip?: string, userAgent?: string): Promise<{ token?: string; user?: SessionUser; pending?: boolean; companyName?: string }> {
+    if (input.accountType === 'ADMIN') return this.registerCompany(input, ip, userAgent)
+    const [row] = await this.db.system<{ id: string | null }>('SELECT public_company_id($1) AS id', [input.companyCode])
+    if (!row?.id) throw new NotFoundException('Code de société introuvable. Demandez-le à votre société de livraison.')
+    const companyId = row.id
+    const [brand] = await this.db.system<{ b: { name: string } }>('SELECT public_company_branding($1) AS b', [input.companyCode])
+    await this.db.tenant(companyId, async (tx) => {
+      if (input.accountType === 'DRIVER') {
+        const user = await this.users.createInTx(tx, companyId, { email: input.email, password: input.password, firstName: input.firstName, lastName: input.lastName, phone: input.phone, role: 'DRIVER', approvalStatus: 'PENDING' })
+        await tx.query('UPDATE users SET is_active = false WHERE id = $1', [user.id])
+        await tx.query(`INSERT INTO drivers (company_id, user_id, first_name, last_name, phone, email, is_active) VALUES ($1,$2,$3,$4,$5,$6,false)`,
+          [companyId, user.id, input.firstName, input.lastName, input.phone, input.email])
+        await audit(tx, companyId, user.id, 'registration.requested', 'users', user.id, { type: 'DRIVER' }, ip)
+      } else {
+        const { rows: [client] } = await tx.query(
+          `INSERT INTO clients (company_id, name, email, phone, city, is_active) VALUES ($1,$2,$3,$4,$5,false) RETURNING id`,
+          [companyId, input.shopName, input.email, input.phone, input.city ?? null])
+        const user = await this.users.createInTx(tx, companyId, { email: input.email, password: input.password, firstName: input.contactName || input.shopName, lastName: '', phone: input.phone, role: 'CLIENT', clientId: client.id, approvalStatus: 'PENDING' })
+        await tx.query('UPDATE users SET is_active = false WHERE id = $1', [user.id])
+        await audit(tx, companyId, user.id, 'registration.requested', 'users', user.id, { type: 'SHOP' }, ip)
+      }
+    })
+    return { pending: true, companyName: brand?.b?.name }
+  }
+
+  private async registerCompany(input: RegisterInput, ip?: string, userAgent?: string) {
     const companyId = randomUUID()
     const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id })
     const base = slugify(input.companyName)
@@ -66,6 +93,11 @@ export class AuthService {
     const ok = !!found && valid
     await this.db.system('INSERT INTO login_attempts (email, ip_address, success) VALUES ($1, $2, $3)', [input.email, ip ?? null, ok])
     if (!ok) throw new UnauthorizedException('Adresse e-mail ou mot de passe incorrect.')
+    // Le mot de passe est correct : on peut expliquer l'état du compte sans révéler quoi que ce soit à un inconnu.
+    const f = found as any
+    if (f.approvalStatus === 'PENDING') throw new ForbiddenException({ message: 'Votre inscription est en attente de validation par la société. Vous pourrez vous connecter dès qu’elle sera approuvée.', code: 'ACCOUNT_PENDING' })
+    if (f.approvalStatus === 'REJECTED') throw new ForbiddenException({ message: 'Votre demande d’inscription a été refusée par la société.', code: 'ACCOUNT_REJECTED' })
+    if (!f.isActive) throw new ForbiddenException({ message: 'Ce compte est désactivé. Contactez votre société.', code: 'ACCOUNT_DISABLED' })
 
     return this.db.tenant(found.companyId, async (tx) => {
       const token = await this.createSession(tx, found.companyId, found.userId, ip, userAgent)

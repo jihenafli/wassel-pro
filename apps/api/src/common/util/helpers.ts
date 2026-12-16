@@ -20,3 +20,7 @@ export function clampPage(page: unknown, pageSize: unknown, maxSize = 100) {
   const s = Math.min(maxSize, Math.max(1, parseInt(String(pageSize ?? '20'), 10) || 20))
   return { page: p, pageSize: s, offset: (p - 1) * s }
 }
+
+/** Date du jour en Tunisie (AAAA-MM-JJ). Toute « journée » de l'application suit le fuseau de la société, jamais l'UTC. */
+export const todayTunis = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date())
+export const shiftDay = (day: string, delta: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0, 10) }

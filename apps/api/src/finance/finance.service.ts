@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { randomSuffix } from '../common/util/helpers'
+import { randomSuffix, todayTunis } from '../common/util/helpers'
 import { DbService, toCamel, toCamelRows } from '../common/database/db.service'
 import { AuthContext, isClientRole } from '../common/auth/auth.types'
 import { audit } from '../common/util/audit'
 
-const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '')
+const stamp = () => todayTunis().replace(/-/g, '')
 
 @Injectable()
 export class FinanceService {
